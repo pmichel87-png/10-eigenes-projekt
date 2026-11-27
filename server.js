@@ -1,5 +1,5 @@
 // Gutachten-Prototyp: kleiner Webserver ohne Zusatzpakete.
-// Die KI ist umschaltbar: lokal (Ollama) oder GPU-Server (vLLM).
+// Die KI ist umschaltbar: lokal (Ollama), eigener GPU-Server (vLLM) oder OVH AI Endpoints.
 // Beide sprechen dieselbe OpenAI-kompatible Schnittstelle (/v1/chat/completions).
 // Datenschutz: Eingaben und Antworten werden weder gespeichert noch geloggt.
 
@@ -20,10 +20,16 @@ const ZIELE = {
     schluessel: '',
   },
   gpu: {
-    name: 'GPU-Server (Telekom)',
+    name: 'Eigener GPU-Server',
     url: process.env.GPU_URL || 'http://127.0.0.1:8000/v1',
     modell: process.env.GPU_MODELL || 'gutachten-modell',
     schluessel: process.env.GPU_SCHLUESSEL || '',
+  },
+  ovh: {
+    name: 'OVH AI Endpoints',
+    url: process.env.OVH_URL || 'https://oai.endpoints.kepler.ai.cloud.ovh.net/v1',
+    modell: process.env.OVH_MODELL || 'Meta-Llama-3_3-70B-Instruct',
+    schluessel: process.env.OVH_SCHLUESSEL || '',
   },
 };
 const STANDARD_ZIEL = ZIELE[process.env.KI_ZIEL] ? process.env.KI_ZIEL : 'lokal';
@@ -62,6 +68,7 @@ function bodyLesen(req) {
 // Prüft, ob ein Ziel erreichbar ist (ohne Inhalte zu senden).
 async function zielPruefen(ziel) {
   const z = ZIELE[ziel];
+  if (ziel === 'ovh' && !z.schluessel) return { erreichbar: false, grund: 'Schlüssel fehlt in .env (OVH_SCHLUESSEL)' };
   try {
     const antwort = await fetch(`${z.url}/models`, {
       headers: z.schluessel ? { Authorization: `Bearer ${z.schluessel}` } : {},
@@ -70,7 +77,8 @@ async function zielPruefen(ziel) {
     if (antwort.status === 401) return { erreichbar: false, grund: 'Schlüssel falsch oder fehlt' };
     return { erreichbar: antwort.ok, grund: antwort.ok ? '' : `Antwort ${antwort.status}` };
   } catch {
-    return { erreichbar: false, grund: ziel === 'gpu' ? 'nicht erreichbar (SSH-Tunnel offen?)' : 'nicht erreichbar (läuft Ollama?)' };
+    const gruende = { gpu: 'nicht erreichbar (SSH-Tunnel offen?)', lokal: 'nicht erreichbar (läuft Ollama?)', ovh: 'nicht erreichbar (Internet?)' };
+    return { erreichbar: false, grund: gruende[ziel] };
   }
 }
 
@@ -107,7 +115,7 @@ async function entwurfErstellen(req, res) {
     return json(res, 502, { fehler: `${z.name} ist nicht erreichbar.` });
   }
   if (!antwort.ok) {
-    const meldung = antwort.status === 401 ? 'Der Schlüssel für den GPU-Server stimmt nicht.'
+    const meldung = antwort.status === 401 ? `Der Schlüssel für ${z.name} stimmt nicht.`
       : antwort.status === 404 ? 'Das Modell wurde auf dem Server nicht gefunden.'
       : `${z.name} hat einen Fehler gemeldet.`;
     console.log(`Fehler von ${z.name}: Status ${antwort.status}`); // nur Status, keine Inhalte
@@ -153,13 +161,14 @@ const server = http.createServer(async (req, res) => {
       return res.end(fs.readFileSync(path.join(__dirname, 'public', 'index.html')));
     }
     if (req.method === 'GET' && url.pathname === '/api/status') {
-      const [lokal, gpu] = await Promise.all([zielPruefen('lokal'), zielPruefen('gpu')]);
+      const [lokal, gpu, ovh] = await Promise.all([zielPruefen('lokal'), zielPruefen('gpu'), zielPruefen('ovh')]);
       return json(res, 200, {
         standard: STANDARD_ZIEL,
         systemprompt: Boolean(systemPromptLesen()),
         ziele: {
           lokal: { name: ZIELE.lokal.name, modell: ZIELE.lokal.modell, ...lokal },
           gpu: { name: ZIELE.gpu.name, modell: ZIELE.gpu.modell, ...gpu },
+          ovh: { name: ZIELE.ovh.name, modell: ZIELE.ovh.modell, ...ovh },
         },
       });
     }

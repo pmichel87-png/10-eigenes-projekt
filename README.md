@@ -42,9 +42,9 @@ Dieses Repository ist eine leere Vorlage für ein eigenes Thema. Aufbau und Rege
 - Technik und Modell frei wählen, die Regeln in `CLAUDE.md` gelten trotzdem
 - Zwei Modelle auf denselben Testfällen vergleichen
 
-## KI umschalten: lokal oder GPU-Server
-Die App spricht wahlweise mit Ollama auf dem eigenen Laptop oder mit einem gemieteten GPU-Server (Telekom T Cloud Public, Region EU-DE). Beide nutzen dieselbe OpenAI-kompatible Schnittstelle.
-1. `.env.example` zu `.env` kopieren und Werte eintragen (`KI_ZIEL=lokal` oder `KI_ZIEL=gpu`).
+## KI umschalten: lokal, GPU-Server oder OVH AI Endpoints
+Die App spricht wahlweise mit Ollama auf dem eigenen Laptop, mit einem gemieteten GPU-Server (Telekom oder OVH) oder mit OVH AI Endpoints (fertige offene Modelle bei OVH in Frankreich, Abrechnung pro Text). Alle nutzen dieselbe OpenAI-kompatible Schnittstelle.
+1. `.env.example` zu `.env` kopieren und Werte eintragen (`KI_ZIEL=lokal`, `gpu` oder `ovh`). Für OVH den Zugangsschlüssel im OVH-Kundencenter unter Public Cloud > AI Endpoints selbst erzeugen und als `OVH_SCHLUESSEL` eintragen.
 2. Starten: `node --env-file=.env server.js`, dann http://localhost:3000 öffnen. Oben auf der Seite lässt sich die KI auch umschalten.
-3. GPU-Server einrichten: `gpu-server/ANLEITUNG-TELEKOM.md` und `gpu-server/setup.sh`.
+3. GPU-Server einrichten: `gpu-server/ANLEITUNG-TELEKOM.md` und `gpu-server/setup.sh` (bei OVH als Startskript: `gpu-server/ovh-userdata.sh`).
 4. Systemprompt: `prompt/system.md` (vom Medizin-Team wortgetreu aus `spec.md` übernehmen).
