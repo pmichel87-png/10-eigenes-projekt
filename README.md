@@ -41,3 +41,10 @@ Dieses Repository ist eine leere Vorlage für ein eigenes Thema. Aufbau und Rege
 ## Für Erfahrene
 - Technik und Modell frei wählen, die Regeln in `CLAUDE.md` gelten trotzdem
 - Zwei Modelle auf denselben Testfällen vergleichen
+
+## KI umschalten: lokal oder GPU-Server
+Die App spricht wahlweise mit Ollama auf dem eigenen Laptop oder mit einem gemieteten GPU-Server (Telekom T Cloud Public, Region EU-DE). Beide nutzen dieselbe OpenAI-kompatible Schnittstelle.
+1. `.env.example` zu `.env` kopieren und Werte eintragen (`KI_ZIEL=lokal` oder `KI_ZIEL=gpu`).
+2. Starten: `node --env-file=.env server.js`, dann http://localhost:3000 öffnen. Oben auf der Seite lässt sich die KI auch umschalten.
+3. GPU-Server einrichten: `gpu-server/ANLEITUNG-TELEKOM.md` und `gpu-server/setup.sh`.
+4. Systemprompt: `prompt/system.md` (vom Medizin-Team wortgetreu aus `spec.md` übernehmen).

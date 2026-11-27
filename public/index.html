@@ -1,0 +1,117 @@
+<!doctype html>
+<html lang="de">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Gutachtenentwurf</title>
+<style>
+  :root { --blau: #1d4ed8; --grau: #f3f4f6; --rand: #d1d5db; --text: #111827; --gruen: #15803d; --rot: #b91c1c; }
+  * { box-sizing: border-box; }
+  body { margin: 0; font-family: system-ui, -apple-system, "Segoe UI", sans-serif; color: var(--text); background: #fff; font-size: 17px; }
+  .hinweis { position: sticky; top: 0; z-index: 10; background: #fef3c7; border-bottom: 1px solid #f59e0b; padding: 10px 16px; font-weight: 600; text-align: center; }
+  main { max-width: 900px; margin: 0 auto; padding: 16px; }
+  h1 { font-size: 1.5rem; margin: 8px 0 16px; }
+  .ki-wahl { display: flex; gap: 8px; flex-wrap: wrap; margin-bottom: 16px; }
+  .ki-wahl label { flex: 1 1 220px; border: 2px solid var(--rand); border-radius: 10px; padding: 12px; cursor: pointer; min-height: 60px; }
+  .ki-wahl input { margin-right: 8px; transform: scale(1.3); }
+  .ki-wahl label:has(input:checked) { border-color: var(--blau); background: #eff6ff; }
+  .status { display: block; font-size: 0.85rem; margin-top: 4px; }
+  .ok { color: var(--gruen); } .nok { color: var(--rot); }
+  textarea { width: 100%; min-height: 220px; font: inherit; padding: 12px; border: 1px solid var(--rand); border-radius: 10px; }
+  button { min-height: 60px; width: 100%; font: inherit; font-weight: 700; color: #fff; background: var(--blau); border: 0; border-radius: 10px; margin-top: 12px; cursor: pointer; }
+  button:disabled { background: #9ca3af; cursor: wait; }
+  .meldung { margin-top: 12px; padding: 12px; border-radius: 10px; display: none; }
+  .meldung.fehler { display: block; background: #fee2e2; color: var(--rot); }
+  .meldung.info { display: block; background: var(--grau); }
+  #ergebnis { white-space: pre-wrap; background: var(--grau); border-radius: 10px; padding: 16px; margin-top: 16px; min-height: 80px; line-height: 1.5; }
+  .klein { font-size: 0.85rem; color: #4b5563; }
+</style>
+</head>
+<body>
+<div class="hinweis">Prototyp – nur Testdaten. Kein Ersatz für ärztliche Beurteilung.</div>
+<main>
+  <h1>Gutachtenentwurf erstellen</h1>
+
+  <div class="ki-wahl" id="kiWahl">
+    <label><input type="radio" name="ziel" value="lokal">Lokal (Ollama)<span class="status" id="status-lokal">wird geprüft …</span></label>
+    <label><input type="radio" name="ziel" value="gpu">GPU-Server (Telekom)<span class="status" id="status-gpu">wird geprüft …</span></label>
+  </div>
+
+  <label for="eingabe"><strong>Falldaten</strong> <span class="klein">(nur synthetische Testdaten, keine echten Patientendaten)</span></label>
+  <textarea id="eingabe" placeholder="Hier die synthetischen Falldaten einfügen …"></textarea>
+  <button id="los">Entwurf erstellen</button>
+  <div id="meldung" class="meldung"></div>
+
+  <div id="ergebnis" aria-live="polite"></div>
+  <p class="klein" id="fusszeile"></p>
+</main>
+<script>
+  const $ = (id) => document.getElementById(id);
+  let standard = 'lokal';
+
+  function meldung(text, art) {
+    const m = $('meldung');
+    m.textContent = text || '';
+    m.className = 'meldung' + (text ? ' ' + art : '');
+  }
+
+  async function statusLaden() {
+    try {
+      const s = await (await fetch('/api/status')).json();
+      standard = s.standard;
+      const gewaehlt = document.querySelector('input[name=ziel]:checked');
+      if (!gewaehlt) document.querySelector(`input[value=${standard}]`).checked = true;
+      for (const [key, z] of Object.entries(s.ziele)) {
+        const el = $('status-' + key);
+        el.textContent = z.erreichbar ? `bereit · Modell ${z.modell}` : z.grund;
+        el.className = 'status ' + (z.erreichbar ? 'ok' : 'nok');
+      }
+      $('fusszeile').textContent = s.systemprompt
+        ? 'Systemprompt aus prompt/system.md ist aktiv.'
+        : 'Hinweis: Noch kein Systemprompt eingetragen (prompt/system.md enthält den Platzhalter).';
+    } catch {
+      meldung('Der Server antwortet nicht. Läuft "node --env-file=.env server.js"?', 'fehler');
+    }
+  }
+
+  $('los').addEventListener('click', async () => {
+    const text = $('eingabe').value.trim();
+    if (!text) return meldung('Bitte zuerst Falldaten eingeben.', 'fehler');
+    const ziel = document.querySelector('input[name=ziel]:checked')?.value || standard;
+    const knopf = $('los');
+    knopf.disabled = true;
+    $('ergebnis').textContent = '';
+    const start = Date.now();
+    const uhr = setInterval(() => meldung(`Die KI schreibt … ${Math.round((Date.now() - start) / 1000)} s`, 'info'), 500);
+    try {
+      const antwort = await fetch('/api/entwurf', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ text, ziel }),
+      });
+      if (!antwort.ok) {
+        const f = await antwort.json().catch(() => ({}));
+        throw new Error(f.fehler || 'Es ist ein Fehler aufgetreten.');
+      }
+      const leser = antwort.body.getReader();
+      const decoder = new TextDecoder();
+      for (;;) {
+        const { done, value } = await leser.read();
+        if (done) break;
+        $('ergebnis').textContent += decoder.decode(value, { stream: true });
+      }
+      clearInterval(uhr);
+      meldung(`Fertig nach ${Math.round((Date.now() - start) / 1000)} s.`, 'info');
+    } catch (e) {
+      clearInterval(uhr);
+      meldung(e.message === 'Failed to fetch' ? 'Keine Verbindung zum Server.' : e.message, 'fehler');
+    } finally {
+      knopf.disabled = false;
+    }
+  });
+
+  statusLaden();
+  setInterval(statusLaden, 15000);
+</script>
+</body>
+</html>
